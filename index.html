@@ -255,9 +255,32 @@
   .year-summary .big-profit{font-size:28px; font-weight:800; text-align:center; margin:6px 0 10px;}
   .year-summary .big-profit.win{color:var(--positive);}
   .year-summary .big-profit.lose{color:var(--negative);}
-  .year-summary .sub-stats{display:grid; grid-template-columns:repeat(3,1fr); gap:8px; text-align:center; font-size:11px; color:var(--text-sub);}
-  .year-summary .sub-stats b{color:var(--text); font-size:14px;}
+  .sub-stats{display:grid; grid-template-columns:repeat(3,1fr); gap:8px; text-align:center; font-size:11px; color:var(--text-sub);}
+  .sub-stats b{color:var(--text); font-size:14px;}
   .month-summary{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px;}
+
+  /* 円/差枚 切替・目標 */
+  .unit-seg{margin-bottom:10px;}
+  .segment button.active.minus{background:var(--negative);}
+  .cal-cell .pl.muted{color:var(--text-sub); font-weight:600;}
+  .year-summary .year-note{text-align:center; font-size:11px; color:var(--text-sub); margin:-4px 0 10px;}
+  .goal{cursor:pointer; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-sm); padding:10px 12px; margin-bottom:10px;}
+  .goal-row{display:flex; justify-content:space-between; align-items:baseline; font-size:12px; color:var(--text-sub);}
+  .goal-row b{color:var(--text); font-size:13px; margin-left:4px;}
+  .goal-pct{font-size:24px; font-weight:800; color:var(--accent-2);}
+  .goal-pct.done{color:var(--positive);}
+  .goal-pct.neg{color:var(--negative);}
+  .goal-bar{height:8px; background:var(--surface-2); border-radius:999px; overflow:hidden; margin:6px 0 4px;}
+  .goal-bar i{display:block; height:100%; background:var(--accent); border-radius:999px; transition:width .4s ease;}
+  .goal-bar i.done{background:var(--positive);}
+  .goal-sub{font-size:11px; color:var(--text-sub);}
+  .goal-empty{text-align:center; font-size:12px; color:var(--accent-2); padding:4px 0;}
+  .month-card{background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-lg); padding:12px 14px; margin-bottom:10px;}
+  .month-card .mc-top{display:flex; justify-content:space-between; align-items:baseline; margin-bottom:8px;}
+  .month-card .mc-label{font-size:13px; color:var(--text-sub); font-weight:700;}
+  .month-card .mc-total{font-size:22px; font-weight:800;}
+  .month-card .mc-total.win{color:var(--positive);}
+  .month-card .mc-total.lose{color:var(--negative);}
 
   /* ===== Modal (calendar entry) ===== */
   .modal-bg{position:fixed; inset:0; background:rgba(0,0,0,.55); display:none; align-items:flex-end; justify-content:center; z-index:50;}
@@ -852,19 +875,26 @@
 <!-- ========== カレンダータブ ========== -->
 <section id="tab-cal" class="tab-panel">
 
+  <div class="segment unit-seg">
+    <button data-unit="yen" class="active" onclick="setUnit('yen')">円で見る</button>
+    <button data-unit="medal" onclick="setUnit('medal')">差枚で見る</button>
+  </div>
+
   <div class="year-summary">
     <h2>
-      <span id="year-title">- 年通算</span>
+      <span id="year-title">年間トータル</span>
       <span class="year-nav">
         <button onclick="changeYear(-1)">‹</button>
         <button onclick="changeYear(1)">›</button>
       </span>
     </h2>
     <div class="big-profit" id="y-profit">¥0</div>
+    <div class="year-note" id="y-note"></div>
+    <div class="goal" id="y-goal" onclick="openGoalModal()"></div>
     <div class="sub-stats">
       <div><b id="y-days">0</b>日<div>出勤</div></div>
       <div><b id="y-winrate">0%</b><div>勝率</div></div>
-      <div><b id="y-avg">¥0</b><div>月平均</div></div>
+      <div><b id="y-avg">¥0</b><div>平均日給</div></div>
     </div>
   </div>
 
@@ -872,6 +902,19 @@
     <button onclick="changeMonth(-1)">‹</button>
     <h2 id="cal-title">-</h2>
     <button onclick="changeMonth(1)">›</button>
+  </div>
+
+  <div class="month-card">
+    <div class="mc-top">
+      <span class="mc-label" id="mc-label">今月</span>
+      <span class="mc-total" id="mc-total">¥0</span>
+    </div>
+    <div class="goal" id="m-goal" onclick="openGoalModal()"></div>
+    <div class="sub-stats">
+      <div><b id="m-days">0</b>日<div>出勤</div></div>
+      <div><b id="m-winrate">0%</b><div>勝率</div></div>
+      <div><b id="m-avg">¥0</b><div>平均日給</div></div>
+    </div>
   </div>
   <div class="cal-grid" id="cal-headrow">
     <div class="cal-day-head sun">日</div>
@@ -883,44 +926,31 @@
     <div class="cal-day-head sat">土</div>
   </div>
   <div class="cal-grid" id="cal-grid"></div>
-
-  <div class="card" style="margin-top:14px">
-    <h2>当月サマリー</h2>
-    <div class="result-grid">
-      <div class="stat"><div class="label">合計収支</div><div class="value" id="m-profit">¥0</div></div>
-      <div class="stat"><div class="label">出勤日数</div><div class="value" id="m-days">0日</div></div>
-      <div class="stat"><div class="label">勝率</div><div class="value" id="m-winrate">0%</div></div>
-      <div class="stat"><div class="label">平均日給</div><div class="value" id="m-avg">¥0</div></div>
-    </div>
-  </div>
 </section>
 
 <!-- ========== 統計タブ ========== -->
 <section id="tab-stats" class="tab-panel">
+  <div class="segment unit-seg">
+    <button data-unit="yen" class="active" onclick="setUnit('yen')">円で見る</button>
+    <button data-unit="medal" onclick="setUnit('medal')">差枚で見る</button>
+  </div>
+
   <div class="cal-header">
     <button onclick="changeStatsMonth(-1)">‹</button>
     <h2 id="stats-title">-</h2>
     <button onclick="changeStatsMonth(1)">›</button>
   </div>
 
-  <div class="month-summary">
-    <div class="stat"><div class="label">投資合計</div><div class="value" id="s-invest">¥0</div></div>
-    <div class="stat"><div class="label">回収合計</div><div class="value" id="s-recover">¥0</div></div>
-    <div class="stat"><div class="label">収支</div><div class="value" id="s-profit">¥0</div></div>
-    <div class="stat"><div class="label">勝率</div><div class="value" id="s-winrate">0%</div></div>
-    <div class="stat"><div class="label">勝ち平均</div><div class="value win" id="s-winavg">¥0</div></div>
-    <div class="stat"><div class="label">負け平均</div><div class="value lose" id="s-loseavg">¥0</div></div>
-    <div class="stat"><div class="label">最高勝ち</div><div class="value win" id="s-max">¥0</div></div>
-    <div class="stat"><div class="label">最大負け</div><div class="value lose" id="s-min">¥0</div></div>
-  </div>
+  <div class="month-summary" id="stat-tiles"></div>
+  <div class="helper" id="stats-note" style="margin:-4px 0 12px"></div>
 
   <div class="chart-wrap">
-    <h3>累積収支</h3>
+    <h3 id="chart-cum-title">累積収支</h3>
     <canvas id="chart-cum"></canvas>
   </div>
 
   <div class="chart-wrap">
-    <h3>日別収支</h3>
+    <h3 id="chart-daily-title">日別収支</h3>
     <canvas id="chart-daily"></canvas>
   </div>
 
@@ -975,14 +1005,30 @@
 
     <!-- スロットモード -->
     <div id="entry-mode-s" style="display:none">
-      <div class="row-2">
-        <div class="field">
-          <label>投資枚数</label>
-          <input type="number" id="m-invest-med" inputmode="numeric" placeholder="0" step="10">
+      <div class="segment" style="margin-bottom:10px">
+        <button id="sseg-detail" class="active" onclick="onSlotInputClick('detail')">投資・回収枚数</button>
+        <button id="sseg-diff" onclick="onSlotInputClick('diff')">差枚だけ入力</button>
+      </div>
+      <div id="slot-detail">
+        <div class="row-2">
+          <div class="field">
+            <label>投資枚数</label>
+            <input type="number" id="m-invest-med" inputmode="numeric" placeholder="0" step="10">
+          </div>
+          <div class="field">
+            <label>回収枚数</label>
+            <input type="number" id="m-recover-med" inputmode="numeric" placeholder="0" step="10">
+          </div>
         </div>
+      </div>
+      <div id="slot-diff" style="display:none">
         <div class="field">
-          <label>回収枚数</label>
-          <input type="number" id="m-recover-med" inputmode="numeric" placeholder="0" step="10">
+          <label>差枚（勝ち／負けを選んで枚数を入力）</label>
+          <div class="segment" style="margin-bottom:8px">
+            <button id="dsign-plus" class="active" onclick="setDiffSign(1)">＋ 勝ち</button>
+            <button id="dsign-minus" class="minus" onclick="setDiffSign(-1)">− 負け</button>
+          </div>
+          <input type="number" id="m-diff-med" inputmode="numeric" placeholder="例 1200" step="10" min="0">
         </div>
       </div>
       <div class="rent-mode-chips" id="m-mode-chips">
@@ -1029,6 +1075,29 @@
     <div class="modal-actions">
       <button class="btn secondary" onclick="deleteEntry()">削除</button>
       <button class="btn" onclick="saveEntry()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- ========== 目標設定モーダル ========== -->
+<div class="modal-bg" id="goal-modal-bg">
+  <div class="modal">
+    <h3>
+      <span id="goal-modal-title">目標設定</span>
+      <button class="close" onclick="closeGoalModal()">×</button>
+    </h3>
+    <div class="field">
+      <label id="g-year-label">年間目標</label>
+      <input type="number" id="g-year" inputmode="numeric" placeholder="例 1000000" min="0">
+    </div>
+    <div class="field">
+      <label id="g-month-label">月間目標</label>
+      <input type="number" id="g-month" inputmode="numeric" placeholder="例 100000" min="0">
+    </div>
+    <div class="helper">「円で見る」と「差枚で見る」で目標は別々に保存されます。空欄にすると目標なしになります。</div>
+    <div class="modal-actions" style="margin-top:12px">
+      <button class="btn secondary" onclick="clearGoals()">目標を消す</button>
+      <button class="btn" onclick="saveGoalsFromModal()">保存</button>
     </div>
   </div>
 </div>
@@ -2187,6 +2256,7 @@ function recordSlotToday() {
   switchTab('tab-cal');
   openModal(todayKey);
   switchEntryMode('s');
+  switchSlotInput('detail'); // 電卓からは投資/回収枚数で記録する
   document.getElementById('m-invest-med').value = invMed;
   document.getElementById('m-recover-med').value = recMed;
   document.getElementById('m-rent').value = rent;
@@ -2688,6 +2758,60 @@ document.getElementById('t-current').addEventListener('keydown', function(e) {
   if (e.key === 'Enter') { e.preventDefault(); addSpin(); }
 });
 
+/* ===== 円 / 差枚 表示切替・目標 ===== */
+const UNIT_KEY = 'pachi_unit';
+const GOAL_KEY = 'pachi_goals';
+const SLOT_INPUT_KEY = 'pachi_slot_input';
+let viewUnit = localStorage.getItem(UNIT_KEY) === 'medal' ? 'medal' : 'yen';
+
+const fmtMedal = n => Math.round(n).toLocaleString() + '枚';
+const fmtMedalSign = n => {
+  const v = Math.round(n);
+  if (v === 0) return '0枚';
+  return (v > 0 ? '+' : '-') + Math.abs(v).toLocaleString() + '枚';
+};
+const entryProfit = e => (e.recover || 0) - (e.invest || 0);
+// 差枚: スロットのみ。差枚だけ入力した日 / 投資・回収枚数から算出。パチンコ(や枚数なし)は null
+const entryMedals = e => {
+  if (e.type !== 's') return null;
+  if (e.diffOnly) return e.diffMedals || 0;
+  if (e.investMedals == null && e.recoverMedals == null) return null;
+  return (e.recoverMedals || 0) - (e.investMedals || 0);
+};
+const metricFor = (e, unit) => unit === 'medal' ? entryMedals(e) : entryProfit(e);
+const metricOf = e => metricFor(e, viewUnit);
+const fmtMetric = n => viewUnit === 'medal' ? fmtMedalSign(n) : fmtSign(n);
+const fmtGoalAmount = n => viewUnit === 'medal' ? fmtMedal(n) : fmt(n);
+
+function loadGoals() {
+  try {
+    const g = JSON.parse(localStorage.getItem(GOAL_KEY));
+    return g && typeof g === 'object' ? g : {};
+  } catch(e) { return {}; }
+}
+function saveGoals(g) { localStorage.setItem(GOAL_KEY, JSON.stringify(g)); }
+
+function setUnit(u) {
+  if (u !== 'yen' && u !== 'medal') return;
+  viewUnit = u;
+  localStorage.setItem(UNIT_KEY, u);
+  syncUnitSegs();
+  renderCalendar();
+  if (document.getElementById('tab-stats').classList.contains('active')) renderStats();
+}
+function syncUnitSegs() {
+  document.querySelectorAll('.unit-seg button').forEach(b =>
+    b.classList.toggle('active', b.dataset.unit === viewUnit));
+}
+function cellLabel(v) {
+  if (viewUnit === 'medal') {
+    const a = Math.abs(Math.round(v));
+    const body = a >= 1000 ? (a / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : String(a);
+    return (v >= 0 ? '+' : '−') + body;
+  }
+  return (v >= 0 ? '+' : '−') + Math.abs(Math.round(v / 1000)) + 'k';
+}
+
 /* ===== カレンダー ===== */
 let calYear, calMonth; // 表示中
 function initCal() {
@@ -2733,11 +2857,17 @@ function renderCalendar() {
     const entry = data[key];
     if (entry) {
       cell.classList.add('has-data');
-      const profit = (entry.recover||0) - (entry.invest||0);
-      cell.classList.add(profit >= 0 ? 'win-bg' : 'lose-bg');
-      const plLabel = (profit >= 0 ? '+' : '−') + Math.abs(Math.round(profit/1000)) + 'k';
+      const v = metricOf(entry);
       const badge = entry.type === 's' ? '<span class="type-badge">S</span>' : '';
-      cell.innerHTML = `${badge}<div class="d">${d}</div><div class="pl ${profit>=0?'win':'lose'}">${plLabel}</div>`;
+      if (v == null) {
+        // 差枚表示中のパチンコ日: 差枚は無いので円をグレーで参考表示
+        const p = entryProfit(entry);
+        const yl = (p >= 0 ? '+' : '−') + Math.abs(Math.round(p / 1000)) + 'k';
+        cell.innerHTML = `${badge}<div class="d">${d}</div><div class="pl muted">${yl}</div>`;
+      } else {
+        cell.classList.add(v >= 0 ? 'win-bg' : 'lose-bg');
+        cell.innerHTML = `${badge}<div class="d">${d}</div><div class="pl ${v>=0?'win':'lose'}">${cellLabel(v)}</div>`;
+      }
     } else {
       cell.innerHTML = `<div class="d">${d}</div>`;
     }
@@ -2745,53 +2875,115 @@ function renderCalendar() {
     grid.appendChild(cell);
   }
   updateMonthSummary();
-  updateYearSummary();
 }
 
-function updateYearSummary() {
+// 指定年(月は 0 始まり、null なら年間)の合計・出勤日数・勝率・平均を集計
+function aggregate(year, monthIdx, unit) {
   const data = loadAll();
-  let profit = 0, days = 0, wins = 0;
-  const monthsSet = new Set();
+  let total = 0, days = 0, wins = 0;
   Object.keys(data).forEach(k => {
     const [y, m] = k.split('-').map(Number);
-    if (y === calYear) {
-      const p = (data[k].recover||0) - (data[k].invest||0);
-      profit += p;
-      days++;
-      if (p > 0) wins++;
-      monthsSet.add(m);
-    }
+    if (y !== year) return;
+    if (monthIdx != null && m !== monthIdx + 1) return;
+    const v = metricFor(data[k], unit);
+    if (v == null) return;
+    total += v;
+    days++;
+    if (v > 0) wins++;
   });
-  document.getElementById('year-title').textContent = `${calYear}年 通算`;
-  const yProfit = document.getElementById('y-profit');
-  yProfit.textContent = fmtSign(profit);
-  yProfit.className = 'big-profit ' + (profit >= 0 ? 'win' : 'lose');
-  document.getElementById('y-days').textContent = days;
-  document.getElementById('y-winrate').textContent = days ? Math.round(wins/days*100) + '%' : '0%';
-  const monthCount = monthsSet.size || 1;
-  document.getElementById('y-avg').textContent = fmtSign(Math.round(profit / monthCount));
+  return {
+    total, days, wins,
+    winrate: days ? Math.round(wins / days * 100) : 0,
+    avg: days ? Math.round(total / days) : 0
+  };
+}
+
+function goalBlockHTML(scopeLabel, total, goal) {
+  if (!goal || goal <= 0) {
+    return `<div class="goal-empty">🎯 ${scopeLabel}目標を設定する</div>`;
+  }
+  const pct = total / goal * 100;
+  const done = pct >= 100;
+  const barW = Math.max(0, Math.min(100, pct));
+  const pctText = (Math.round(pct * 10) / 10) + '%';
+  const sub = done
+    ? `達成！ 目標を ${fmtGoalAmount(total - goal)} 上回っています`
+    : `あと ${fmtGoalAmount(goal - total)}`;
+  return `<div class="goal-row"><span>${scopeLabel}目標<b>${fmtGoalAmount(goal)}</b></span>` +
+         `<span class="goal-pct${done ? ' done' : ''}${pct < 0 ? ' neg' : ''}">${pctText}</span></div>` +
+         `<div class="goal-bar"><i class="${done ? 'done' : ''}" style="width:${barW}%"></i></div>` +
+         `<div class="goal-sub">${sub}</div>`;
 }
 
 function updateMonthSummary() {
-  const data = loadAll();
-  let profit = 0, days = 0, wins = 0;
-  Object.keys(data).forEach(k => {
-    const [y, m] = k.split('-').map(Number);
-    if (y === calYear && m === calMonth+1) {
-      const p = (data[k].recover||0) - (data[k].invest||0);
-      profit += p;
-      days++;
-      if (p > 0) wins++;
-    }
-  });
-  document.getElementById('m-profit').textContent = fmtSign(profit);
-  document.getElementById('m-profit').className = 'value ' + (profit>=0?'win':'lose');
-  document.getElementById('m-days').textContent = days + '日';
-  document.getElementById('m-winrate').textContent = days ? Math.round(wins/days*100) + '%' : '0%';
-  const avg = days ? Math.round(profit/days) : 0;
-  document.getElementById('m-avg').textContent = fmtSign(avg);
-  document.getElementById('m-avg').className = 'value ' + (avg>=0?'win':'lose');
+  const goals = loadGoals()[viewUnit] || {};
+  const y = aggregate(calYear, null, viewUnit);
+  const m = aggregate(calYear, calMonth, viewUnit);
+
+  // 年間(一番大きく表示)
+  document.getElementById('year-title').textContent = `${calYear}年 年間トータル`;
+  const yt = document.getElementById('y-profit');
+  yt.textContent = fmtMetric(y.total);
+  yt.className = 'big-profit ' + (y.total >= 0 ? 'win' : 'lose');
+  document.getElementById('y-goal').innerHTML = goalBlockHTML('年間', y.total, +goals.year || 0);
+  document.getElementById('y-days').textContent = y.days;
+  document.getElementById('y-winrate').textContent = y.winrate + '%';
+  document.getElementById('y-avg').textContent = fmtMetric(y.avg);
+
+  // 参考: もう片方の単位の年間合計
+  const note = document.getElementById('y-note');
+  if (viewUnit === 'medal') {
+    note.textContent = `スロットのみ集計 ／ 全体の収支 ${fmtSign(aggregate(calYear, null, 'yen').total)}`;
+  } else {
+    const o = aggregate(calYear, null, 'medal');
+    note.textContent = o.days ? `スロット差枚 ${fmtMedalSign(o.total)}（${o.days}日）` : '';
+  }
+
+  // 月間
+  document.getElementById('mc-label').textContent = `${calMonth+1}月の${viewUnit === 'medal' ? '差枚' : '収支'}`;
+  const mt = document.getElementById('mc-total');
+  mt.textContent = fmtMetric(m.total);
+  mt.className = 'mc-total ' + (m.total >= 0 ? 'win' : 'lose');
+  document.getElementById('m-goal').innerHTML = goalBlockHTML('月間', m.total, +goals.month || 0);
+  document.getElementById('m-days').textContent = m.days;
+  document.getElementById('m-winrate').textContent = m.winrate + '%';
+  document.getElementById('m-avg').textContent = fmtMetric(m.avg);
 }
+
+/* ===== 目標設定 ===== */
+function openGoalModal() {
+  const g = loadGoals()[viewUnit] || {};
+  const label = viewUnit === 'medal' ? '差枚（枚）' : '収支（円）';
+  document.getElementById('goal-modal-title').textContent = `目標設定 ${label}`;
+  document.getElementById('g-year-label').textContent = `年間目標 ${label}`;
+  document.getElementById('g-month-label').textContent = `月間目標 ${label}`;
+  document.getElementById('g-year').value = g.year || '';
+  document.getElementById('g-month').value = g.month || '';
+  document.getElementById('goal-modal-bg').classList.add('active');
+}
+function closeGoalModal() {
+  document.getElementById('goal-modal-bg').classList.remove('active');
+}
+function saveGoalsFromModal() {
+  const all = loadGoals();
+  all[viewUnit] = {
+    year: Math.max(0, Math.round(+document.getElementById('g-year').value || 0)),
+    month: Math.max(0, Math.round(+document.getElementById('g-month').value || 0))
+  };
+  saveGoals(all);
+  closeGoalModal();
+  renderCalendar();
+}
+function clearGoals() {
+  const all = loadGoals();
+  delete all[viewUnit];
+  saveGoals(all);
+  closeGoalModal();
+  renderCalendar();
+}
+document.getElementById('goal-modal-bg').addEventListener('click', e => {
+  if (e.target.id === 'goal-modal-bg') closeGoalModal();
+});
 
 /* ===== モーダル ===== */
 let currentKey = null;
@@ -2804,6 +2996,34 @@ function switchEntryMode(mode) {
   document.getElementById('mseg-p').classList.toggle('active', mode === 'p');
   document.getElementById('mseg-s').classList.toggle('active', mode === 's');
   updateModalDiff();
+}
+
+let slotInput = 'detail'; // 'detail' 投資・回収枚数 | 'diff' 差枚だけ
+let diffSign = 1;         // 差枚入力の符号 (+1 勝ち / -1 負け)
+function switchSlotInput(mode) {
+  slotInput = mode;
+  document.getElementById('slot-detail').style.display = mode === 'detail' ? '' : 'none';
+  document.getElementById('slot-diff').style.display = mode === 'diff' ? '' : 'none';
+  document.getElementById('sseg-detail').classList.toggle('active', mode === 'detail');
+  document.getElementById('sseg-diff').classList.toggle('active', mode === 'diff');
+  updateModalDiff();
+}
+// ユーザーが選んだ入力方式は次回の新規入力にも引き継ぐ
+function onSlotInputClick(mode) {
+  localStorage.setItem(SLOT_INPUT_KEY, mode);
+  switchSlotInput(mode);
+}
+function setDiffSign(sign) {
+  diffSign = sign;
+  document.getElementById('dsign-plus').classList.toggle('active', sign > 0);
+  document.getElementById('dsign-minus').classList.toggle('active', sign < 0);
+  updateModalDiff();
+}
+// 差枚だけ入力: 空欄なら null、入力があれば 符号 × 枚数
+function getDiffMedals() {
+  const raw = document.getElementById('m-diff-med').value;
+  if (raw === '') return null;
+  return diffSign * Math.abs(+raw || 0);
 }
 
 function openModal(key) {
@@ -2821,6 +3041,17 @@ function openModal(key) {
   document.getElementById('m-recover').value = entry.recover || '';
   document.getElementById('m-invest-med').value = entry.investMedals || '';
   document.getElementById('m-recover-med').value = entry.recoverMedals || '';
+  // 差枚だけ入力した日はその方式で復元。新規は前回選んだ方式を使う
+  const savedInput = localStorage.getItem(SLOT_INPUT_KEY) === 'diff' ? 'diff' : 'detail';
+  const useDiff = entry.diffOnly ? true : (entry.type === 's' ? false : savedInput === 'diff');
+  switchSlotInput(useDiff ? 'diff' : 'detail');
+  if (entry.diffOnly) {
+    setDiffSign((entry.diffMedals || 0) < 0 ? -1 : 1);
+    document.getElementById('m-diff-med').value = String(Math.abs(entry.diffMedals || 0));
+  } else {
+    setDiffSign(1);
+    document.getElementById('m-diff-med').value = '';
+  }
   document.getElementById('m-rent').value = entry.rentRate || 21.74;
   document.getElementById('m-rate').value = entry.exchangeRate || 20;
   syncSlotModeChips('m-mode-chips', document.getElementById('m-rent').value, document.getElementById('m-rate').value);
@@ -2836,7 +3067,23 @@ function closeModal() {
 
 function updateModalDiff() {
   let inv, rec;
-  if (entryMode === 's') {
+  if (entryMode === 's' && slotInput === 'diff') {
+    // 差枚だけ入力: 収支は 差枚 × 換金率 で概算
+    const rate = +document.getElementById('m-rate').value || 20;
+    const dm = getDiffMedals();
+    const d = dm == null ? 0 : dm;
+    inv = d < 0 ? -d * rate : 0;
+    rec = d > 0 ? d * rate : 0;
+    const preview = document.getElementById('m-slot-preview');
+    if (dm != null) {
+      preview.innerHTML =
+        `<div class="line ${d>=0?'win':'lose'}">差枚: <b>${fmtMedalSign(d)}</b></div>` +
+        `<div class="line ${d>=0?'win':'lose'}">概算収支: <b>${fmtSign(d * rate)}</b></div>` +
+        `<div class="line">差枚 × 換金率(${rate}円/枚) で計算しています</div>`;
+    } else {
+      preview.innerHTML = '差枚 × 換金率 で収支を概算します';
+    }
+  } else if (entryMode === 's') {
     const invMed = +document.getElementById('m-invest-med').value || 0;
     const recMed = +document.getElementById('m-recover-med').value || 0;
     const rent = +document.getElementById('m-rent').value || 21.74;
@@ -2870,7 +3117,7 @@ function updateModalDiff() {
 }
 
 // リアクティブ更新: 全ての金額/枚数変更で再計算
-['m-invest', 'm-recover', 'm-invest-med', 'm-recover-med', 'm-rent', 'm-rate']
+['m-invest', 'm-recover', 'm-invest-med', 'm-recover-med', 'm-diff-med', 'm-rent', 'm-rate']
   .forEach(id => document.getElementById(id).addEventListener('input', updateModalDiff));
 
 function saveEntry() {
@@ -2880,7 +3127,26 @@ function saveEntry() {
   let entry = null;
   let emptyInput = false;
 
-  if (entryMode === 's') {
+  if (entryMode === 's' && slotInput === 'diff') {
+    const rent = +document.getElementById('m-rent').value || 21.74;
+    const rate = +document.getElementById('m-rate').value || 20;
+    const dm = getDiffMedals();
+    if (dm == null) {
+      emptyInput = true;
+    } else {
+      entry = {
+        type: 's',
+        diffOnly: true,
+        diffMedals: dm,
+        invest: dm < 0 ? Math.round(-dm * rate) : 0,
+        recover: dm > 0 ? Math.round(dm * rate) : 0,
+        rentRate: rent,
+        exchangeRate: rate,
+        place: document.getElementById('m-place').value || '',
+        memo: document.getElementById('m-memo').value || ''
+      };
+    }
+  } else if (entryMode === 's') {
     const invMed = +document.getElementById('m-invest-med').value || 0;
     const recMed = +document.getElementById('m-recover-med').value || 0;
     const rent = +document.getElementById('m-rent').value || 21.74;
@@ -2968,30 +3234,54 @@ function renderStats() {
   const daysInMonth = new Date(statsYear, statsMonth+1, 0).getDate();
   for (let d = 1; d <= daysInMonth; d++) {
     const key = `${statsYear}-${pad(statsMonth+1)}-${pad(d)}`;
-    if (data[key]) entries.push({ day: d, ...data[key], profit: (data[key].recover||0) - (data[key].invest||0) });
+    if (!data[key]) continue;
+    const v = metricOf(data[key]);
+    if (v == null) continue; // 差枚表示ではパチンコ日は対象外
+    entries.push({ day: d, ...data[key], profit: v });
   }
 
+  const medal = viewUnit === 'medal';
   let invest = 0, recover = 0, wins = 0, losses = 0, winSum = 0, loseSum = 0;
-  let maxWin = 0, maxLose = 0;
+  let maxWin = 0, maxLose = 0, profit = 0;
   entries.forEach(e => {
     invest += e.invest || 0;
     recover += e.recover || 0;
+    profit += e.profit;
     if (e.profit > 0) { wins++; winSum += e.profit; if (e.profit > maxWin) maxWin = e.profit; }
     else if (e.profit < 0) { losses++; loseSum += e.profit; if (e.profit < maxLose) maxLose = e.profit; }
   });
-  const profit = recover - invest;
   const total = wins + losses;
+  const winrate = total ? Math.round(wins/total*100) + '%' : '0%';
+  const winavg = wins ? fmtMetric(Math.round(winSum/wins)) : fmtMetric(0);
+  const loseavg = losses ? fmtMetric(Math.round(loseSum/losses)) : fmtMetric(0);
+  const cls = v => v >= 0 ? 'win' : 'lose';
 
-  document.getElementById('s-invest').textContent = fmt(invest);
-  document.getElementById('s-recover').textContent = fmt(recover);
-  const ps = document.getElementById('s-profit');
-  ps.textContent = fmtSign(profit);
-  ps.className = 'value ' + (profit>=0?'win':'lose');
-  document.getElementById('s-winrate').textContent = total ? Math.round(wins/total*100) + '%' : '0%';
-  document.getElementById('s-winavg').textContent = wins ? fmtSign(Math.round(winSum/wins)) : '¥0';
-  document.getElementById('s-loseavg').textContent = losses ? fmtSign(Math.round(loseSum/losses)) : '¥0';
-  document.getElementById('s-max').textContent = fmtSign(maxWin);
-  document.getElementById('s-min').textContent = fmtSign(maxLose);
+  const tiles = medal ? [
+    ['差枚合計', fmtMetric(profit), cls(profit)],
+    ['スロット出勤', entries.length + '日', ''],
+    ['勝率', winrate, ''],
+    ['平均差枚', entries.length ? fmtMetric(Math.round(profit / entries.length)) : fmtMetric(0), ''],
+    ['勝ち平均', winavg, 'win'],
+    ['負け平均', loseavg, 'lose'],
+    ['最高勝ち', fmtMetric(maxWin), 'win'],
+    ['最大負け', fmtMetric(maxLose), 'lose']
+  ] : [
+    ['投資合計', fmt(invest), ''],
+    ['回収合計', fmt(recover), ''],
+    ['収支', fmtSign(profit), cls(profit)],
+    ['勝率', winrate, ''],
+    ['勝ち平均', winavg, 'win'],
+    ['負け平均', loseavg, 'lose'],
+    ['最高勝ち', fmtMetric(maxWin), 'win'],
+    ['最大負け', fmtMetric(maxLose), 'lose']
+  ];
+  document.getElementById('stat-tiles').innerHTML = tiles.map(([l, v, c]) =>
+    `<div class="stat"><div class="label">${l}</div><div class="value ${c}">${v}</div></div>`).join('');
+  document.getElementById('stats-note').textContent = medal
+    ? '差枚はスロットの日だけ集計します（パチンコの日は含みません）'
+    : '';
+  document.getElementById('chart-cum-title').textContent = medal ? '累積差枚' : '累積収支';
+  document.getElementById('chart-daily-title').textContent = medal ? '日別差枚' : '日別収支';
 
   drawCumulativeChart(entries, daysInMonth);
   drawDailyChart(entries, daysInMonth);
@@ -3041,7 +3331,7 @@ function drawCumulativeChart(entries, daysInMonth) {
   ctx.textAlign = 'right';
   ctx.fillText(fmtShort(max), padL - 4, padT + 8);
   ctx.fillText(fmtShort(min), padL - 4, padT + ch);
-  ctx.fillText('¥0', padL - 4, yAt(0) + 3);
+  ctx.fillText(viewUnit === 'medal' ? '0' : '¥0', padL - 4, yAt(0) + 3);
   ctx.textAlign = 'center';
   ctx.fillText('1', padL, H - 4);
   ctx.fillText(String(daysInMonth), padL + cw, H - 4);
@@ -3111,6 +3401,7 @@ function drawDailyChart(entries, daysInMonth) {
 }
 function fmtShort(n) {
   if (Math.abs(n) >= 10000) return (n/10000).toFixed(1).replace(/\.0$/,'') + '万';
+  if (viewUnit === 'medal') return String(Math.round(n)); // 差枚は小さい値も多いので k 丸めしない
   return (n/1000).toFixed(0) + 'k';
 }
 
@@ -3201,7 +3492,8 @@ async function quickBackup() {
     exportedAt: new Date().toISOString(),
     records,
     presets,
-    tracker: loadTracker()
+    tracker: loadTracker(),
+    goals: loadGoals()
   };
   const json = JSON.stringify(payload, null, 2);
   const filename = `pachi-shushi-${dateKey(new Date())}.json`;
@@ -3233,7 +3525,8 @@ function exportData() {
     exportedAt: new Date().toISOString(),
     records: loadAll(),
     presets: loadPresets(),
-    tracker: loadTracker()
+    tracker: loadTracker(),
+    goals: loadGoals()
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], {type: 'application/json'});
   const url = URL.createObjectURL(blob);
@@ -3255,7 +3548,7 @@ function importData(e) {
       if (!confirm('既存データに上書きインポートします。よろしいですか？')) return;
       // 新フォーマット(v2): records + presets + tracker, 旧フォーマット(v1): フラットな日付キー
       let records, presets, tracker;
-      if (json.version === 2 && json.records) {
+      if (json.version >= 2 && json.records) {
         records = json.records;
         presets = json.presets || {};
         tracker = json.tracker || null;
@@ -3272,6 +3565,10 @@ function importData(e) {
       if (tracker) {
         saveTracker(tracker);
         initTracker();
+      }
+      // 目標(円/差枚)。古いバックアップには無いので、ある場合だけ上書き
+      if (json.goals && typeof json.goals === 'object') {
+        saveGoals({...loadGoals(), ...json.goals});
       }
       setLastBackup();
       alert('インポート完了');
@@ -3292,6 +3589,7 @@ function clearAllData() {
   localStorage.removeItem(BACKUP_KEY);
   localStorage.removeItem(PRESET_KEY);
   localStorage.removeItem(TRACKER_KEY);
+  localStorage.removeItem(GOAL_KEY);
   renderCalendar();
   renderStats();
   renderPresets();
@@ -3303,6 +3601,7 @@ function clearAllData() {
 /* ===== 初期化 ===== */
 initCal();
 initStats();
+syncUnitSegs();
 renderCalendar();
 renderPresets();
 initTracker();
