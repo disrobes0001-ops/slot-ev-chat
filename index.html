@@ -286,13 +286,13 @@
   .month-card .mc-total.lose{color:var(--negative);}
 
   /* ===== Modal (calendar entry) ===== */
-  .modal-bg{position:fixed; inset:0; background:rgba(0,0,0,.55); display:none; align-items:flex-end; justify-content:center; z-index:50;}
+  .modal-bg{overscroll-behavior:contain; position:fixed; inset:0; background:rgba(0,0,0,.55); display:none; align-items:flex-end; justify-content:center; z-index:50;}
   .modal-bg.active{display:flex;}
   .modal{background:var(--surface); border-radius:var(--radius-lg) var(--radius-lg) 0 0; width:100%; max-width:480px; max-height:90vh; max-height:90dvh; display:flex; flex-direction:column; overflow:hidden; border-top:1px solid var(--border); transition:transform .25s ease;}
   .modal.dragging{transition:none;}
-  .modal .sheetHeader{flex:0 0 auto; padding:10px 16px 0; touch-action:none; cursor:grab; user-select:none; -webkit-user-select:none;}
+  .modal .sheetHeader{flex:0 0 auto; padding:14px 16px 4px; touch-action:none; cursor:grab; user-select:none; -webkit-user-select:none;}
   .modal .sheetHeader .grip{width:44px; height:5px; margin:0 auto 10px;}
-  .modal .sheetBody{flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:0 16px calc(20px + env(safe-area-inset-bottom));}
+  .modal .sheetBody{touch-action:pan-y; flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:0 16px calc(20px + env(safe-area-inset-bottom));}
   .modal h3{margin:0 0 10px; font-size:17px; display:flex; justify-content:space-between; align-items:center;}
   .modal h3 .close{background:var(--surface-2); border:none; color:var(--text-sub); cursor:pointer; width:34px; height:34px; border-radius:50%; font-size:20px; line-height:1; display:flex; align-items:center; justify-content:center;}
   .modal .field input[type="number"], .modal .field input[type="text"]{font-size:17px; padding:12px;}
@@ -1163,39 +1163,63 @@ function addToday() {
 }
 
 /* ===== 下スワイプで閉じる(モーダル共通) =====
-   つまみ+タイトルの固定ヘッダーだけをドラッグ領域にする(中身のスクロールとは競合させない) */
+   ・つまみ/タイトル部分からは常にドラッグできる
+   ・中身の上でも、一番上までスクロールした状態から下に引けばドラッグ(iOSのシートと同じ動き)
+   ・中身が途中までスクロールされているとき・上方向・横方向の動きは通常のスクロールのまま */
 function enableModalSwipe(modalId, bgId, onClose) {
   const sheet = document.getElementById(modalId);
   const bg = document.getElementById(bgId);
   const header = sheet.querySelector('.sheetHeader');
-  let startY = 0, dy = 0, startT = 0, dragging = false;
-  const start = y => { dragging = true; dy = 0; startY = y; startT = Date.now(); sheet.classList.add('dragging'); };
-  const move = y => {
-    if (!dragging) return;
-    dy = Math.max(0, y - startY);
-    sheet.style.transform = 'translateY(' + dy + 'px)';
-  };
-  const end = () => {
-    if (!dragging) return;
-    dragging = false;
-    sheet.classList.remove('dragging');
-    const fast = dy > 40 && (Date.now() - startT) < 250; // 素早く払う動作でも閉じる
-    if (dy > 90 || fast) {
-      sheet.style.transform = 'translateY(100%)';
-      setTimeout(() => { onClose(); sheet.style.transform = ''; }, 200);
-    } else {
-      sheet.style.transform = '';
+  const body = sheet.querySelector('.sheetBody');
+  let startY = 0, startX = 0, dy = 0, startT = 0, mode = 'idle'; // idle | pending | drag
+  const setDrag = () => { mode = 'drag'; sheet.classList.add('dragging'); };
+  const finish = () => {
+    if (mode === 'drag') {
+      sheet.classList.remove('dragging');
+      const fast = dy > 40 && (Date.now() - startT) < 250; // 素早く払う動作でも閉じる
+      if (dy > 90 || fast) {
+        sheet.style.transform = 'translateY(100%)';
+        setTimeout(() => { onClose(); sheet.style.transform = ''; }, 200);
+      } else {
+        sheet.style.transform = '';
+      }
     }
+    mode = 'idle';
   };
-  header.addEventListener('touchstart', e => start(e.touches[0].clientY), {passive: true});
-  header.addEventListener('touchmove', e => move(e.touches[0].clientY), {passive: true});
-  header.addEventListener('touchend', end);
-  header.addEventListener('touchcancel', end);
-  header.addEventListener('mousedown', e => { if (e.target.closest('.close')) return; start(e.clientY); e.preventDefault(); });
-  window.addEventListener('mousemove', e => { if (dragging) move(e.clientY); });
-  window.addEventListener('mouseup', end);
+  sheet.addEventListener('touchstart', e => {
+    const t = e.touches[0];
+    startY = t.clientY; startX = t.clientX; dy = 0; startT = Date.now();
+    if (header.contains(e.target)) setDrag(); else mode = 'pending';
+  }, {passive: true});
+  sheet.addEventListener('touchmove', e => {
+    if (mode === 'idle') return;
+    const t = e.touches[0];
+    if (mode === 'pending') {
+      const d = t.clientY - startY;
+      if (body.scrollTop > 0 || d < 0 || Math.abs(t.clientX - startX) > Math.abs(d)) { mode = 'idle'; return; }
+      if (d < 8) return;          // 少し動くまで様子見(タップや入力欄の操作を邪魔しない)
+      startY = t.clientY;         // ここからの移動量でシートを動かす
+      setDrag();
+    }
+    dy = Math.max(0, t.clientY - startY);
+    sheet.style.transform = 'translateY(' + dy + 'px)';
+    if (e.cancelable) e.preventDefault(); // 背面や中身がスクロールしないように
+  }, {passive: false});
+  sheet.addEventListener('touchend', finish);
+  sheet.addEventListener('touchcancel', finish);
+  // PC(マウス)はヘッダーのつまみのみ
+  header.addEventListener('mousedown', e => {
+    if (e.target.closest('.close')) return;
+    startY = e.clientY; dy = 0; startT = Date.now(); setDrag(); e.preventDefault();
+  });
+  window.addEventListener('mousemove', e => {
+    if (mode !== 'drag' || e.buttons === 0) return;
+    dy = Math.max(0, e.clientY - startY);
+    sheet.style.transform = 'translateY(' + dy + 'px)';
+  });
+  window.addEventListener('mouseup', () => { if (mode === 'drag') finish(); });
   // 開くたびに位置をリセット
-  new MutationObserver(() => { if (bg.classList.contains('active')) sheet.style.transform = ''; })
+  new MutationObserver(() => { if (bg.classList.contains('active')) { sheet.style.transform = ''; mode = 'idle'; sheet.classList.remove('dragging'); } })
     .observe(bg, { attributes: true, attributeFilter: ['class'] });
 }
 enableModalSwipe('entry-modal', 'modal-bg', closeModal);
