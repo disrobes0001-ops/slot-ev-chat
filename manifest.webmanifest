@@ -1,7 +1,7 @@
 {
-  "name": "期待値メモ",
-  "short_name": "期待値メモ",
-  "description": "スロット台の期待値・狙い目を画像とメモで記録し、チャットで聞き返せるアプリ",
+  "name": "スロパチ収支",
+  "short_name": "スロパチ収支",
+  "description": "スロット・パチンコの収支をカレンダーで記録し、年間トータルと目標の達成率を確認できるアプリ",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
