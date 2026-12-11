@@ -288,10 +288,18 @@
   /* ===== Modal (calendar entry) ===== */
   .modal-bg{position:fixed; inset:0; background:rgba(0,0,0,.55); display:none; align-items:flex-end; justify-content:center; z-index:50;}
   .modal-bg.active{display:flex;}
-  .modal{background:var(--surface); border-radius:var(--radius-lg) var(--radius-lg) 0 0; width:100%; max-width:480px; padding:18px 16px calc(20px + env(safe-area-inset-bottom)); max-height:88vh; overflow-y:auto; border-top:1px solid var(--border);}
-  .modal h3{margin:0 0 12px; font-size:16px; display:flex; justify-content:space-between; align-items:center;}
-  .modal h3 .close{background:none; border:none; color:var(--text-sub); cursor:pointer; padding:2px; display:flex;}
+  .modal{background:var(--surface); border-radius:var(--radius-lg) var(--radius-lg) 0 0; width:100%; max-width:480px; max-height:90vh; max-height:90dvh; display:flex; flex-direction:column; overflow:hidden; border-top:1px solid var(--border); transition:transform .25s ease;}
+  .modal.dragging{transition:none;}
+  .modal .sheetHeader{flex:0 0 auto; padding:10px 16px 0; touch-action:none; cursor:grab; user-select:none; -webkit-user-select:none;}
+  .modal .sheetHeader .grip{width:44px; height:5px; margin:0 auto 10px;}
+  .modal .sheetBody{flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:0 16px calc(20px + env(safe-area-inset-bottom));}
+  .modal h3{margin:0 0 10px; font-size:17px; display:flex; justify-content:space-between; align-items:center;}
+  .modal h3 .close{background:var(--surface-2); border:none; color:var(--text-sub); cursor:pointer; width:34px; height:34px; border-radius:50%; font-size:20px; line-height:1; display:flex; align-items:center; justify-content:center;}
+  .modal .field input[type="number"], .modal .field input[type="text"]{font-size:17px; padding:12px;}
+  .modal #m-diff-med{font-size:22px; font-weight:700; text-align:center;}
+  .modal .segment button{padding:12px 4px;}
   .modal-actions{display:flex; gap:8px; margin-top:8px;}
+  .modal-actions .btn{padding:14px;}
   .modal-actions .btn{margin-top:0;}
 
   /* ===== Stats ===== */
@@ -521,11 +529,15 @@
 
 <!-- ========== 入力モーダル ========== -->
 <div class="modal-bg" id="modal-bg">
-  <div class="modal">
-    <h3>
-      <span id="modal-date">-</span>
-      <button class="close" onclick="closeModal()">×</button>
-    </h3>
+  <div class="modal" id="entry-modal">
+    <div class="sheetHeader">
+      <div class="grip"></div>
+      <h3>
+        <span id="modal-date">-</span>
+        <button class="close" onclick="closeModal()" aria-label="閉じる">×</button>
+      </h3>
+    </div>
+    <div class="sheetBody">
 
     <div class="segment" style="margin-bottom:12px">
       <button id="mseg-p" class="active" onclick="onModeClick('p')">円で記録</button>
@@ -574,16 +586,21 @@
       <button class="btn secondary" onclick="deleteEntry()">削除</button>
       <button class="btn" onclick="saveEntry()">保存</button>
     </div>
+    </div>
   </div>
 </div>
 
 <!-- ========== 目標設定モーダル ========== -->
 <div class="modal-bg" id="goal-modal-bg">
-  <div class="modal">
-    <h3>
-      <span>目標設定</span>
-      <button class="close" onclick="closeGoalModal()">×</button>
-    </h3>
+  <div class="modal" id="goal-modal">
+    <div class="sheetHeader">
+      <div class="grip"></div>
+      <h3>
+        <span>目標設定</span>
+        <button class="close" onclick="closeGoalModal()" aria-label="閉じる">×</button>
+      </h3>
+    </div>
+    <div class="sheetBody">
     <div class="helper" style="margin:0 0 8px">「円」と「枚」はそれぞれ別の目標です。使わない方は空欄のままで大丈夫です。</div>
     <div class="row-2">
       <div class="field">
@@ -608,6 +625,7 @@
     <div class="modal-actions" style="margin-top:14px">
       <button class="btn secondary" onclick="clearGoals()">目標を消す</button>
       <button class="btn" onclick="saveGoalsFromModal()">保存</button>
+    </div>
     </div>
   </div>
 </div>
@@ -986,6 +1004,11 @@ function clearGoals() {
   closeGoalModal();
   renderCalendar();
 }
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (document.getElementById('goal-modal-bg').classList.contains('active')) closeGoalModal();
+  else if (document.getElementById('modal-bg').classList.contains('active')) closeModal();
+});
 document.getElementById('goal-modal-bg').addEventListener('click', e => {
   if (e.target.id === 'goal-modal-bg') closeGoalModal();
 });
@@ -1043,6 +1066,10 @@ function openModal(key) {
   document.getElementById('m-memo').value = entry.memo || '';
   updateModalDiff();
   document.getElementById('modal-bg').classList.add('active');
+  // 新規入力はすぐ打てるように数字欄にフォーカス(既存の編集では勝手にキーボードを出さない)
+  if (!entry.type) {
+    setTimeout(() => document.getElementById(entryMode === 's' ? 'm-diff-med' : 'm-invest').focus(), 60);
+  }
 }
 function closeModal() {
   document.getElementById('modal-bg').classList.remove('active');
@@ -1134,6 +1161,45 @@ function addToday() {
   switchTab('tab-cal');
   openModal(dateKey(new Date()));
 }
+
+/* ===== 下スワイプで閉じる(モーダル共通) =====
+   つまみ+タイトルの固定ヘッダーだけをドラッグ領域にする(中身のスクロールとは競合させない) */
+function enableModalSwipe(modalId, bgId, onClose) {
+  const sheet = document.getElementById(modalId);
+  const bg = document.getElementById(bgId);
+  const header = sheet.querySelector('.sheetHeader');
+  let startY = 0, dy = 0, startT = 0, dragging = false;
+  const start = y => { dragging = true; dy = 0; startY = y; startT = Date.now(); sheet.classList.add('dragging'); };
+  const move = y => {
+    if (!dragging) return;
+    dy = Math.max(0, y - startY);
+    sheet.style.transform = 'translateY(' + dy + 'px)';
+  };
+  const end = () => {
+    if (!dragging) return;
+    dragging = false;
+    sheet.classList.remove('dragging');
+    const fast = dy > 40 && (Date.now() - startT) < 250; // 素早く払う動作でも閉じる
+    if (dy > 90 || fast) {
+      sheet.style.transform = 'translateY(100%)';
+      setTimeout(() => { onClose(); sheet.style.transform = ''; }, 200);
+    } else {
+      sheet.style.transform = '';
+    }
+  };
+  header.addEventListener('touchstart', e => start(e.touches[0].clientY), {passive: true});
+  header.addEventListener('touchmove', e => move(e.touches[0].clientY), {passive: true});
+  header.addEventListener('touchend', end);
+  header.addEventListener('touchcancel', end);
+  header.addEventListener('mousedown', e => { if (e.target.closest('.close')) return; start(e.clientY); e.preventDefault(); });
+  window.addEventListener('mousemove', e => { if (dragging) move(e.clientY); });
+  window.addEventListener('mouseup', end);
+  // 開くたびに位置をリセット
+  new MutationObserver(() => { if (bg.classList.contains('active')) sheet.style.transform = ''; })
+    .observe(bg, { attributes: true, attributeFilter: ['class'] });
+}
+enableModalSwipe('entry-modal', 'modal-bg', closeModal);
+enableModalSwipe('goal-modal', 'goal-modal-bg', closeGoalModal);
 
 /* ===== 統計 ===== */
 let statsYear, statsMonth;
